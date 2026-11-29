@@ -42,7 +42,7 @@ select{background:var(--inp);color:#fff;border:1px solid #4a56b0;border-radius:6
 .ghost{background:none;border:1px solid #6d6a92;color:var(--tx);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:12px}
 .calc .cy{color:var(--cy);font-weight:600}.calc p{margin:0;line-height:1.45}
 .main{display:flex;flex-direction:column;min-width:0;min-height:0}
-.bar{height:44px;flex:none;border-bottom:1px solid #4a3f78}
+.bar{height:44px;flex:none;border-bottom:1px solid #4a3f78;display:flex;align-items:center;padding:0 18px}.bar h1{margin:0;font-size:20px;font-weight:700}
 .work{flex:1;min-height:0;padding:18px;display:flex;flex-direction:column;gap:14px;overflow:auto}
 .cv{flex:1;min-height:240px;background:#000010;border-radius:6px;position:relative;overflow:hidden}
 .cap2{z-index:2;position:absolute;left:12px;top:10px;font-size:12px;color:var(--mu)}
@@ -72,7 +72,7 @@ select{background:var(--inp);color:#fff;border:1px solid #4a56b0;border-radius:6
 
   /* ЄДИНИЙ СТАН. Початкові e та a беруться від Землі з вашої галактики (e=0.12, a=10 → 1 а.о.) */
   const S = {
-    law: 1, focus: 'Земля', e: .12, a: 1, speed: 1, sec: true,          // 1-й закон
+    law: 0, focus: 'Земля', e: .12, a: 1, speed: 1, sec: true,          // 1-й закон
     theta: 120, n: 4, dt: 30, hl: true,                                  // 2-й закон
     p1: 'Земля', p2: 'Марс', a1: 1, a2: 1.52, res: null, cur: 0          // 3-й закон
   };
@@ -83,14 +83,14 @@ select{background:var(--inp);color:#fff;border:1px solid #4a56b0;border-radius:6
   <div class="app">
     <aside class="side">
       <div class="brand">${esc(T.brandFirst)} <b>${esc(T.brandSecond)}</b></div>
-      <button class="bt" id="tl">${esc(T.lawsGroup)} <span>^</span></button>
-      <div class="laws" id="laws"></div>
+      <button class="bt" id="tl">${esc(T.lawsGroup)} <span>&gt;</span></button>
+      <div class="laws" id="laws" hidden></div>
       <button class="bt">${esc(T.tour)} <span>&gt;</span></button>
       <button class="bt">${esc(T.configs)} <span>&gt;</span></button>
       <div id="set"></div>
       <div class="card calc" id="calc" hidden></div>
     </aside>
-    <main class="main"><div class="bar"></div>
+    <main class="main"><div class="bar"><h1>${esc(T.galaxyTitle)}</h1></div>
       <div class="work">
         <div class="cv" id="cv">
           <iframe id="gal" src="HTMLPage3.html" title="${esc(T.galaxyTitle)}"></iframe>
@@ -129,8 +129,8 @@ select{background:var(--inp);color:#fff;border:1px solid #4a56b0;border-radius:6
     window.CosmicKepler.render();            // нові налаштування для цього закону
     emit();                                  // галактика й розрахунки перебудовуються
   };
-  $('#tl').onclick = () => $('#laws').hidden = !$('#laws').hidden;
+  $('#tl').onclick = () => { const l = $('#laws'); l.hidden = !l.hidden; $('#tl').lastElementChild.textContent = l.hidden ? '>' : '^'; };
   renderLaws();
 
-  window.CosmicUI = {S, T, PL, $, h, esc, emit};
+  window.CosmicUI = {S, T, PL, $, h, esc, emit, renderLaws};
 })();

@@ -4,11 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Place in Space</title>
+  <meta name="color-scheme" content="dark">
+  <script>window.COSMIC_API = 'https://placeinspace-backend.onrender.com';  // адреса бекенда (раніше за замовчуванням був localhost:8000)</script>
+  <style>html,body{margin:0;min-height:100%;background:#2d2250;color:#eef1fb;font-family:"Segoe UI",system-ui,sans-serif}</style>
 </head>
 <body>
+  <noscript>Увімкніть JavaScript, щоб побачити сайт.</noscript>
   <script src="texts.js"></script>
   <script src="app.js"></script>
   <script src="kepler.js"></script>
   <script src="results.js"></script>
+  <script src="planetcard.js"></script>
+  <script>
+    /* якщо файли лежать не поруч (наприклад, відкрито лише index.html) — показуємо підказку, а не білу сторінку */
+    addEventListener('load', () => { if (!document.querySelector('.app')) document.body.innerHTML =
+      '<p style="padding:24px;max-width:560px;line-height:1.5">Не знайдено файли сайту. Розпакуйте архів і відкрийте <b>index.html</b> з тієї ж папки, де лежать app.js, texts.js, kepler.js, results.js, planetcard.js та HTMLPage3.html.</p>'; });
+  </script>
 </body>
 </html>

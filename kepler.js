@@ -19,6 +19,7 @@
   const duo = t => `<div class="card"><h3>${t}</h3><div class="f">${K.planet1}${sel('p1')}</div><div class="f">${K.planet2}${sel('p2')}</div>${fld('a1', K.r1, K.au)}${fld('a2', K.r2, K.au)}<button class="go" data-go>${K.calc}</button></div>`;
 
   function render() {
+    if (!S.law) { $('#set').innerHTML = ''; return; }          // режим «Екскурс»: без налаштувань
     const hint = `<div class="fr" style="font-size:10px;color:var(--mu)"><span>${K.eHintMin}</span><span>${K.eHintMax}</span></div>`;
     $('#set').innerHTML = `<div class="cap">${esc(T.settings.replace('{n}', S.law))}</div>` + ({
       1: `<div class="card"><h3>${K.orbitShape} · ${esc(S.focus)}</h3>${fld('e', K.eccentricity, '')}${hint}${fld('a', K.semiMajor, K.au)}${fld('speed', K.timeSpeed, 'x')}${tog('sec', K.sectors)}</div>` + duo(K.twoShort),
