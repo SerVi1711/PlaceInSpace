@@ -110,3 +110,150 @@ def calculate_periods(a1: float = 1.00, a2: float = 1.52):
         },
         "comparison": f"Період другої планети у {ratio} разів більший за період першої."
     }
+
+# Довідник реальних астрономічних даних 8 планет Сонячної системи (джерело: NASA)
+PLANETS_DATA = {
+    "mercury": {
+        "name": "Меркурій",
+        "semi_major_axis_au": 0.387,
+        "eccentricity": 0.206,
+        "orbital_period_years": 0.241,
+        "orbital_period_days": 88.0,
+        "mean_velocity_kms": 47.4,
+        "diameter_km": 4879,
+        "mass_10_24_kg": 0.330,
+        "mean_temp_c": 167
+    },
+    "venus": {
+        "name": "Венера",
+        "semi_major_axis_au": 0.723,
+        "eccentricity": 0.007,
+        "orbital_period_years": 0.615,
+        "orbital_period_days": 224.7,
+        "mean_velocity_kms": 35.0,
+        "diameter_km": 12104,
+        "mass_10_24_kg": 4.87,
+        "mean_temp_c": 464
+    },
+    "earth": {
+        "name": "Земля",
+        "semi_major_axis_au": 1.000,
+        "eccentricity": 0.017,
+        "orbital_period_years": 1.000,
+        "orbital_period_days": 365.2,
+        "mean_velocity_kms": 29.8,
+        "diameter_km": 12756,
+        "mass_10_24_kg": 5.97,
+        "mean_temp_c": 15
+    },
+    "mars": {
+        "name": "Марс",
+        "semi_major_axis_au": 1.524,
+        "eccentricity": 0.094,
+        "orbital_period_years": 1.881,
+        "orbital_period_days": 687.0,
+        "mean_velocity_kms": 24.1,
+        "diameter_km": 6792,
+        "mass_10_24_kg": 0.642,
+        "mean_temp_c": -65
+    },
+    "jupiter": {
+        "name": "Юпітер",
+        "semi_major_axis_au": 5.204,
+        "eccentricity": 0.049,
+        "orbital_period_years": 11.86,
+        "orbital_period_days": 4331.0,
+        "mean_velocity_kms": 13.1,
+        "diameter_km": 142984,
+        "mass_10_24_kg": 1898.0,
+        "mean_temp_c": -110
+    },
+    "saturn": {
+        "name": "Сатурн",
+        "semi_major_axis_au": 9.582,
+        "eccentricity": 0.052,
+        "orbital_period_years": 29.45,
+        "orbital_period_days": 10747.0,
+        "mean_velocity_kms": 9.7,
+        "diameter_km": 120536,
+        "mass_10_24_kg": 568.0,
+        "mean_temp_c": -140
+    },
+    "uranus": {
+        "name": "Уран",
+        "semi_major_axis_au": 19.201,
+        "eccentricity": 0.047,
+        "orbital_period_years": 84.02,
+        "orbital_period_days": 30589.0,
+        "mean_velocity_kms": 6.8,
+        "diameter_km": 51118,
+        "mass_10_24_kg": 86.8,
+        "mean_temp_c": -195
+    },
+    "neptune": {
+        "name": "Нептун",
+        "semi_major_axis_au": 30.047,
+        "eccentricity": 0.010,
+        "orbital_period_years": 164.8,
+        "orbital_period_days": 59800.0,
+        "mean_velocity_kms": 5.4,
+        "diameter_km": 49528,
+        "mass_10_24_kg": 102.0,
+        "mean_temp_c": -200
+    }
+}
+
+# Розрахунок поточної орбітальної швидкості (можна передати назву планети або вручну a та e)
+@app.get("/api/kepler/velocity")
+def calculate_current_velocity(angle_deg: float = 0, a: float = 1.50, e: float = 0.45, planet: str = None):
+    planet_name = "Користувацька орбіта"
+
+    # Якщо передано назву планети (наприклад, ?planet=mars), беремо її реальні a та e
+    if planet:
+        planet_info = PLANETS_DATA.get(planet.lower())
+        if not planet_info:
+            raise HTTPException(
+                status_code=404,
+                detail="Планету не знайдено! Доступні: mercury, venus, earth, mars, jupiter, saturn, uranus, neptune."
+            )
+        a = planet_info["semi_major_axis_au"]
+        e = planet_info["eccentricity"]
+        planet_name = planet_info["name"]
+
+    if a <= 0:
+        raise HTTPException(status_code=400, detail="Велика піввісь 'a' має бути більшою за 0!")
+    if not (0 <= e <= 0.9):
+        raise HTTPException(status_code=400, detail="Ексцентриситет 'e' має бути від 0 до 0.9!")
+
+    MU_SUN = 887.128
+    angle_rad = math.radians(angle_deg)
+    r = (a * (1 - e ** 2)) / (1 + e * math.cos(angle_rad))
+    velocity_kms = math.sqrt(MU_SUN * ((2 / r) - (1 / a)))
+
+    return {
+        "planet": planet_name,
+        "angle_deg": angle_deg,
+        "distance_r_au": round(r, 4),
+        "velocity_kms": round(velocity_kms, 2),
+        "formula": "v = √(μ * (2/r - 1/a))",
+        "explanation": (
+            f"({planet_name}) На куті {angle_deg}° планета знаходиться на відстані {round(r, 4)} а.о. від Сонця "
+            f"і рухається зі швидкістю {round(velocity_kms, 2)} км/с."
+        )
+    }
+
+# Отримати дані всіх 8 планет
+@app.get("/api/planets")
+def get_all_planets():
+    return PLANETS_DATA
+
+# Отримати дані конкретної планети за назвою
+@app.get("/api/planets/{planet_id}")
+def get_planet(planet_id: str):
+    planet = PLANETS_DATA.get(planet_id.lower())
+    if not planet:
+        raise HTTPException(
+            status_code=404,
+            detail="Планету не знайдено! Доступні: mercury, venus, earth, mars, jupiter, saturn, uranus, neptune."
+        )
+    return planet
