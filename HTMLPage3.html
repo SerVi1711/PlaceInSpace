@@ -2,7 +2,9 @@
 <html>
 <head>
     <meta charset="utf-8">
+    <meta name="color-scheme" content="dark">
     <style>
+        html { background: #000010; color-scheme: dark; }
         body { margin: 0; background: #000010; overflow: hidden; }
         /* єдиний елемент керування: повзунок форми орбіти з TASK-17 */
         #eBox {
@@ -206,7 +208,7 @@
         // ================= Клік по планеті + плавний політ камери =================
         const UP = new THREE.Vector3(0, 1, 0);
         const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-        let flight = null, follow = false;
+        let flight = null, follow = false, followP = null;   // followP: планета з бічної картки
 
         function planetDest(i) {
             const p = planets[i], d = Math.max(p.r * 7, 3);
@@ -285,7 +287,7 @@
                 if (flight.t >= flight.dur) { flight = null; controls.enabled = true; }
             } else if (follow) {                        // після прильоту камера їде за планетою
                 prev.copy(controls.target);
-                controls.target.copy(fp.mesh.position);
+                controls.target.copy((followP || fp).mesh.position);
                 camera.position.add(v3.subVectors(controls.target, prev));
             }
 
@@ -299,7 +301,7 @@
                     p1: 'Земля', p2: 'Марс', a1: 1, a2: 1.52, duo: false };
         const base = planets.map(p => ({ a: p.a, e: p.e }));            // початкові орбіти
         const embedded = window.parent !== window;
-        const sectorsOn = () => G.law === 0 || (G.law === 1 && G.sec && !G.duo);
+        const sectorsOn = () => (G.law === 0 && !embedded) || (G.law === 1 && G.sec && !G.duo);
 
         // кут θ від перигелію (градуси) -> середня аномалія M
         function thetaToM(deg, e) {
@@ -327,6 +329,17 @@
         }
 
         let lastKey = '', lastFocus = '';
+        // позиція камери «огляд зверху»: у «Екскурсі» — вся система, у законах — орбіта вибраної планети
+        function homePos() {
+            const sel = planets.find(p => p.name === G.focus) || planets[2];
+            const m = G.duo ? Math.max(G.a1, G.a2) * 10 : sel.a * (1 + sel.e), d = m * 1.6;
+            return new THREE.Vector3(0, d * 0.85, d * 1.05);
+        }
+        function goHome() {
+            const pos = homePos();
+            if (!lastKey) { camera.position.copy(pos); controls.target.set(0, 0, 0); }
+            else fly(pos, new THREE.Vector3());
+        }
         function apply(s) {
             Object.assign(G, s);
             const L = G.law, duo = L === 3 || (L === 1 && !!s.res);      // режим двох планет
@@ -340,7 +353,7 @@
                 });
             } else { sel.a = G.a * 10; sel.e = G.e; }                    // 1-2 закон: e та a вибраної планети
             planets.forEach(p => { p.n = Math.pow(10 / p.a, 1.5); updateOrbitLine(p); });   // T ~ a^1.5
-            focus = planets.indexOf(sel); follow = false;
+            focus = planets.indexOf(sel); follow = false; followP = null;
             clearSectors();
             sectors.forEach(m => m.material.opacity = G.hl ? 0.6 : 0.15);
             if (L === 2) {                                               // n секторів по dt діб від кута θ
@@ -350,15 +363,21 @@
                     buildRange(k, M0 + 2 * Math.PI * k / G.n, M0 + 2 * Math.PI * k / G.n + span);
             }
             const key = L + (duo ? 'd' : '');
-            if (key !== lastKey || G.focus !== lastFocus) {              // огляд орбіти з висоти
-                const m = duo ? Math.max(G.a1, G.a2) * 10 : sel.a * (1 + sel.e), d = m * 1.6;
-                const pos = new THREE.Vector3(0, d * 0.85, d * 1.05);
-                if (!lastKey) { camera.position.copy(pos); controls.target.set(0, 0, 0); }
-                else fly(pos, new THREE.Vector3());
-                lastKey = key; lastFocus = G.focus;
-            }
+            if (key !== lastKey || (L !== 0 && G.focus !== lastFocus)) { goHome(); lastKey = key; }
+            lastFocus = G.focus;
         }
         window.addEventListener('message', e => { if (e.data && e.data.type === 'state') apply(e.data.state); });
+        window.addEventListener('message', e => {                       // закрили картку: камера повертається до огляду
+            if (e.data && e.data.type === 'home' && !G.duo) { followP = null; follow = false; fly(homePos(), new THREE.Vector3()); }
+        });
+        // політ камери до планети зі списку сайту (стан законів Кеплера не змінюється)
+        window.addEventListener('message', e => {
+            if (!e.data || e.data.type !== 'fly' || G.duo) return;
+            const i = planets.findIndex(p => p.name === e.data.name); if (i < 0) return;
+            followP = planets[i]; follow = true;
+            flight = { t: 0, dur: 2.2, fp: camera.position.clone(), ft: controls.target.clone(), get: planetDest(i) };
+            controls.enabled = false;
+        });
 
         // клік по планеті: у сайті повідомляємо батьківську сторінку, окремо — ваш політ камери
         function onPick(i) {

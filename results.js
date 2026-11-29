@@ -50,7 +50,7 @@
 
   /* Покроковий блок: з'являється в 1-му (після кнопки) і в 3-му законі */
   function steps() {
-    const box = $('#steps'), r = S.res; box.hidden = S.law === 2 || (S.law === 1 && !r); if (box.hidden) return;
+    const box = $('#steps'), r = S.res; box.hidden = S.law === 0 || S.law === 2 || (S.law === 1 && !r); if (box.hidden) return;
     if (!r) { box.replaceChildren(h('h2', '', R.stepsTitle), h('div', 'chk', R.wait)); return; }
     const P = [r.planet1, r.planet2], len = Math.max(P[0].steps.length, P[1].steps.length), cur = S.cur;
     const col = (p, i) => {
