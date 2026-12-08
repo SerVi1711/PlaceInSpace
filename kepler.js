@@ -19,10 +19,11 @@
   const duo = t => `<div class="card"><h3>${t}</h3><div class="f">${K.planet1}${sel('p1')}</div><div class="f">${K.planet2}${sel('p2')}</div>${fld('a1', K.r1, K.au)}${fld('a2', K.r2, K.au)}<button class="go" data-go>${K.calc}</button></div>`;
 
   function render() {
+    if (S.law === 1) S.res = null;                              // у 1 законі більше немає розрахунку двох планет
     if (!S.law) { $('#set').innerHTML = ''; return; }          // режим «Екскурс»: без налаштувань
     const hint = `<div class="fr" style="font-size:10px;color:var(--mu)"><span>${K.eHintMin}</span><span>${K.eHintMax}</span></div>`;
     $('#set').innerHTML = `<div class="cap">${esc(T.settings.replace('{n}', S.law))}</div>` + ({
-      1: `<div class="card"><h3>${K.orbitShape} · ${esc(S.focus)}</h3>${fld('e', K.eccentricity, '')}${hint}${fld('a', K.semiMajor, K.au)}${fld('speed', K.timeSpeed, 'x')}${tog('sec', K.sectors)}</div>` + duo(K.twoShort),
+      1: `<div class="card"><h3>${K.orbitShape} · ${esc(S.focus)}</h3>${fld('e', K.eccentricity, '')}${hint}${fld('a', K.semiMajor, K.au)}${fld('speed', K.timeSpeed, 'x')}${tog('sec', K.sectors)}</div>`,
       2: `<div class="card"><h3>${K.equalAreas} · ${esc(S.focus)}</h3>${fld('theta', K.theta, K.deg)}${fld('e', K.e2, '')}${fld('n', K.count, '', false)}${fld('dt', K.dt, K.days, false)}${tog('hl', K.highlight)}</div>`,
       3: duo(K.twoPlanets)
     })[S.law];
