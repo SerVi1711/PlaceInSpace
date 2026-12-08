@@ -263,7 +263,8 @@
             sun.rotation.y += 0.002;
 
             planets.forEach(p => {
-                if (G.law === 2 && p === planets[focus]) p.M = thetaToM(G.theta, p.e); else p.M += dt * 0.6 * p.n * G.speed;
+                if (cfgRun()) cfgAdvance(p, dt);                                  // режим «Конфігурації планет»
+                else if (G.law === 2 && p === planets[focus]) p.M = thetaToM(G.theta, p.e); else p.M += dt * 0.6 * p.n * G.speed;
                 const Mw = ((p.M % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
                 orbitPos(p, Mw, p.mesh.position);
             });
@@ -291,6 +292,7 @@
                 camera.position.add(v3.subVectors(controls.target, prev));
             }
 
+            cfgFrame();
             controls.update();
             renderer.render(scene, camera);
         }
@@ -332,7 +334,9 @@
         // позиція камери «огляд зверху»: у «Екскурсі» — вся система, у законах — орбіта вибраної планети
         function homePos() {
             const sel = planets.find(p => p.name === G.focus) || planets[2];
-            const m = G.duo ? Math.max(G.a1, G.a2) * 10 : sel.a * (1 + sel.e), d = m * 1.6;
+            let m = G.duo ? Math.max(G.a1, G.a2) * 10 : sel.a * (1 + sel.e);
+            if (cfgRun()) { const cp = cfgPl(); m = Math.max(11.2, cp.a * (1 + cp.e)); }
+            const d = m * 1.6;
             return new THREE.Vector3(0, d * 0.85, d * 1.05);
         }
         function goHome() {
@@ -351,7 +355,8 @@
                     const p = planets.find(q => q.name === n);
                     if (p) { p.a = a * 10; p.mesh.visible = p.line.visible = true; }
                 });
-            } else { sel.a = G.a * 10; sel.e = G.e; }                    // 1-2 закон: e та a вибраної планети
+            } else if (!cfgOf()) { sel.a = G.a * 10; sel.e = G.e; }      // 1-2 закон: e та a вибраної планети
+            if (cfgRun()) planets.forEach(p => { p.mesh.visible = p.line.visible = (p === planets[2] || p.name === G.cfg.planet); });   // Земля + вибрана
             planets.forEach(p => { p.n = Math.pow(10 / p.a, 1.5); updateOrbitLine(p); });   // T ~ a^1.5
             focus = planets.indexOf(sel); follow = false; followP = null;
             clearSectors();
@@ -362,7 +367,7 @@
                 for (let k = 0; k < Math.min(G.n, N); k++)
                     buildRange(k, M0 + 2 * Math.PI * k / G.n, M0 + 2 * Math.PI * k / G.n + span);
             }
-            const key = L + (duo ? 'd' : '');
+            const key = L + (duo ? 'd' : '') + (cfgRun() ? 'c' : '');
             if (key !== lastKey || (L !== 0 && G.focus !== lastFocus)) { goHome(); lastKey = key; }
             lastFocus = G.focus;
         }
@@ -372,17 +377,59 @@
         });
         // політ камери до планети зі списку сайту (стан законів Кеплера не змінюється)
         window.addEventListener('message', e => {
-            if (!e.data || e.data.type !== 'fly' || G.duo) return;
+            if (!e.data || e.data.type !== 'fly' || G.duo || cfgRun()) return;
             const i = planets.findIndex(p => p.name === e.data.name); if (i < 0) return;
             followP = planets[i]; follow = true;
             flight = { t: 0, dur: 2.2, fp: camera.position.clone(), ft: controls.target.clone(), get: planetDest(i) };
             controls.enabled = false;
         });
 
+        // ================= КОНФІГУРАЦІЇ ПЛАНЕТ (TASK-32/33) =================
+        // Сайт надсилає G.cfg = {on, planet, run, play, speed}. Кут = істинна аномалія (градуси) з центром у Сонці.
+        // Час нормовано на ВІДНОСНУ швидкість Земля↔планета, щоб конфігурації не «пролітали» повз перевірку сервера.
+        const cfgOf = () => (G.law === 0 && G.cfg && G.cfg.on) ? G.cfg : null;
+        const cfgRun = () => { const c = cfgOf(); return !!(c && c.run && c.planet && embedded); };
+        const cfgPl = () => planets.find(p => p.name === G.cfg.planet);
+        const REL_DEG_PER_SEC = 5;
+        function cfgAdvance(p, dt) {
+            const cp = cfgPl(), ea = planets[2];
+            if (!G.cfg.play || !cp || (p !== cp && p !== ea)) return;
+            const rel = Math.abs(cp.n - ea.n) || 1;
+            p.M += dt * (REL_DEG_PER_SEC * Math.PI / 180) * (G.cfg.speed || 1) * p.n / rel;
+        }
+        const trueDeg = p => (Math.atan2(p.mesh.position.z, p.mesh.position.x) * 180 / Math.PI + 360) % 360;
+        const ARC = 40, cfgLines = [0x4aa8ff, 0xf2a93b].map(c => {
+            const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]),
+                new THREE.LineBasicMaterial({ color: c, toneMapped: false }));
+            l.visible = false; l.frustumCulled = false; scene.add(l); return l;
+        });
+        const cfgArc = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x7ffcf4, toneMapped: false }));
+        cfgArc.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ARC * 3), 3));
+        cfgArc.visible = false; cfgArc.frustumCulled = false; scene.add(cfgArc);
+        let lastRep = 0;
+        function cfgFrame() {
+            const on = cfgRun();
+            cfgLines.forEach(l => l.visible = on); cfgArc.visible = on;
+            if (!on) return;
+            const ea = planets[2], cp = cfgPl(); if (!cp) return;
+            [ea, cp].forEach((p, i) => { const a = cfgLines[i].geometry.attributes.position; a.setXYZ(1, p.mesh.position.x, 0, p.mesh.position.z); a.needsUpdate = true; });
+            const de = trueDeg(ea), dp = trueDeg(cp), d = ((dp - de) % 360 + 540) % 360 - 180, pos = cfgArc.geometry.attributes.position;
+            for (let i = 0; i < ARC; i++) { const t = (de + d * i / (ARC - 1)) * Math.PI / 180; pos.setXYZ(i, 3.2 * Math.cos(t), 0.02, 3.2 * Math.sin(t)); }
+            pos.needsUpdate = true;
+            const now = performance.now();
+            if (now - lastRep > 80) { lastRep = now; window.parent.postMessage({ type: 'angles', earth: de, planet: dp }, '*'); }
+        }
+        // миттєва постановка планет у задані кути (кнопки 0°/90°/180° і стрілки конфігурацій)
+        window.addEventListener('message', e => {
+            const m = e.data; if (!m || m.type !== 'cfgSet' || !cfgRun()) return;
+            const ea = planets[2], cp = cfgPl();
+            ea.M = thetaToM(m.earth, ea.e); cp.M = thetaToM(m.planet, cp.e);
+        });
+
         // клік по планеті: у сайті повідомляємо батьківську сторінку, окремо — ваш політ камери
         function onPick(i) {
             if (!embedded) { selectPlanet(i); return; }
-            if (G.duo) return;
+            if (G.duo || cfgRun()) return;
             window.parent.postMessage({ type: 'focus', name: planets[i].name, e: base[i].e, a: base[i].a / 10 }, '*');
         }
 
@@ -397,7 +444,7 @@
             requestAnimationFrame(placeLabels);
             planets.forEach((p, i) => {
                 const d = lbls[i];
-                if (!G.duo || !p.mesh.visible) { d.style.display = 'none'; return; }
+                if (!(G.duo || cfgRun()) || !p.mesh.visible) { d.style.display = 'none'; return; }
                 tv.copy(p.mesh.position).project(camera);
                 d.style.display = 'block';
                 d.style.left = ((tv.x * 0.5 + 0.5) * innerWidth + 10) + 'px';

@@ -84,6 +84,7 @@ def calculate_second_law(angle_deg: float = 120, e: float = 0.45, sectors: int =
 
     b = a * math.sqrt(1 - e ** 2)
     total_area = math.pi * a * b
+
     period_days = (a ** 1.5) * 365.25
 
     sector_area = round(total_area * (days / period_days), 4)
