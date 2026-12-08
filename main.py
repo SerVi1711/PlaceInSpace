@@ -60,6 +60,7 @@ def calculate_second_law(angle_deg: float = 120, e: float = 0.45, sectors: int =
 
     b = a * math.sqrt(1 - e ** 2)
     total_area = math.pi * a * b
+
     period_days = (a ** 1.5) * 365.25
 
     sector_area = round(total_area * (days / period_days), 4)
@@ -257,3 +258,143 @@ def get_planet(planet_id: str):
             detail="Планету не знайдено! Доступні: mercury, venus, earth, mars, jupiter, saturn, uranus, neptune."
         )
     return planet
+
+INNER_PLANETS = {"mercury", "venus"}
+OUTER_PLANETS = {"mars", "jupiter", "saturn", "uranus", "neptune"}
+
+
+def _get_planet_configs(planet_key: str) -> list[tuple[float, str]]:
+    """
+    Повертає список (кут_відносно_Землі_проти_годинникової, назва_конфігурації)
+    для стандартної астрономічної системи координат (вигляд з Північного полюса):
+    - Кути зростають ПРОТИ годинникової стрілки (0° справа -> 90° зверху -> 180° зліва -> 270° знизу).
+    - 90° (або +elong) проти годинникової від Землі — Східна конфігурація (видна ввечері).
+    - 270° (або -elong) проти годинникової від Землі — Західна конфігурація (видна вранці).
+    """
+    if planet_key in INNER_PLANETS:
+        r_earth = PLANETS_DATA["earth"]["semi_major_axis_au"]
+        r_planet = PLANETS_DATA[planet_key]["semi_major_axis_au"]
+        # Геліоцентричний кут максимальної елонгації (для Венери ~46.3°, для Меркурія ~67.2°)
+        elong_helio = round(math.degrees(math.acos(r_planet / r_earth)), 2)
+        return [
+            (0.0, "Нижнє сполучення"),
+            (elong_helio, "Східна максимальна елонгація"),
+            (180.0, "Верхнє сполучення"),
+            (round(360.0 - elong_helio, 2), "Західна максимальна елонгація")
+        ]
+    else:
+        return [
+            (0.0, "Протистояння"),
+            (90.0, "Східна квадратура"),
+            (180.0, "Сполучення"),
+            (270.0, "Західна квадратура")
+        ]
+
+
+# Перевірка поточної конфігурації під час руху планет (з автопаузою)
+@app.get("/api/planets/configurations/check")
+def check_planetary_configuration(
+    planet: str,
+    earth_angle_deg: float,
+    planet_angle_deg: float,
+    tolerance_deg: float = 1.5
+):
+    """
+    Перевіряє конфігурацію при будь-якому положенні Землі та планети на орбітах
+    (кути рахуються проти годинникової стрілки).
+    Якщо планети стали в конфігурацію — повертає її назву та should_pause=True.
+    """
+    planet_key = planet.lower()
+    if planet_key == "earth" or planet_key not in PLANETS_DATA:
+        raise HTTPException(
+            status_code=400,
+            detail="Вкажіть іншу планету: mercury, venus, mars, jupiter, saturn, uranus або neptune."
+        )
+
+    rel_angle = (planet_angle_deg - earth_angle_deg) % 360
+    configs = _get_planet_configs(planet_key)
+
+    for target_angle, config_name in configs:
+        diff = abs((rel_angle - target_angle + 180) % 360 - 180)
+        if diff <= tolerance_deg:
+            return {
+                "planet": PLANETS_DATA[planet_key]["name"],
+                "configuration": config_name,
+                "should_pause": True
+            }
+
+    return {
+        "planet": PLANETS_DATA[planet_key]["name"],
+        "configuration": None,
+        "should_pause": False
+    }
+
+
+# Перемотка вперед (проти годинникової) або назад (за годинниковою) до сусідньої конфігурації
+@app.get("/api/planets/configurations/step")
+def step_planetary_configuration(
+    planet: str,
+    earth_angle_deg: float,
+    planet_angle_deg: float,
+    direction: str = "forward"
+):
+    """
+    Для кнопок біля повзунка часу:
+    - direction='forward': наступна конфігурація (рух уперед у часі — ПРОТИ годинникової стрілки, кути зростають).
+    - direction='backward': попередня конфігурація (рух назад у часі — ЗА годинниковою стрілкою, кути зменшуються).
+    """
+    planet_key = planet.lower()
+    if planet_key == "earth" or planet_key not in PLANETS_DATA:
+        raise HTTPException(
+            status_code=400,
+            detail="Вкажіть іншу планету: mercury, venus, mars, jupiter, saturn, uranus або neptune."
+        )
+
+    if direction not in ("forward", "backward"):
+        raise HTTPException(
+            status_code=400,
+            detail="Параметр 'direction' має бути 'forward' або 'backward'."
+        )
+
+    # Кутові швидкості проти годинникової стрілки (градусів за добу)
+    w_earth = 360.0 / PLANETS_DATA["earth"]["orbital_period_days"]
+    w_planet = 360.0 / PLANETS_DATA[planet_key]["orbital_period_days"]
+    w_rel = abs(w_planet - w_earth)
+
+    is_inner = planet_key in INNER_PLANETS
+    rel_angle = (planet_angle_deg - earth_angle_deg) % 360
+    configs = _get_planet_configs(planet_key)
+    eps = 0.5
+
+    # При русі вперед у часі (проти годинникової):
+    # - внутрішні планети швидші за Землю, тому rel_angle зростає
+    # - зовнішні планети повільніші за Землю, тому rel_angle зменшується
+    rel_increases = (is_inner and direction == "forward") or (not is_inner and direction == "backward")
+
+    best_delta = 360.0
+    target_config = ""
+
+    for target_angle, config_name in configs:
+        delta = (target_angle - rel_angle) % 360 if rel_increases else (rel_angle - target_angle) % 360
+        if delta <= eps:
+            delta += 360.0
+        if delta < best_delta:
+            best_delta = delta
+            target_config = config_name
+
+    days_step = best_delta / w_rel
+    # forward (+1): кути зростають (проти годинникової)
+    # backward (-1): кути зменшуються (за годинниковою)
+    sign = 1.0 if direction == "forward" else -1.0
+
+    new_earth_angle = (earth_angle_deg + sign * w_earth * days_step) % 360
+    new_planet_angle = (planet_angle_deg + sign * w_planet * days_step) % 360
+
+    return {
+        "planet": PLANETS_DATA[planet_key]["name"],
+        "direction": direction,
+        "earth_angle_deg": round(new_earth_angle, 2),
+        "planet_angle_deg": round(new_planet_angle, 2),
+        "configuration": target_config,
+        "should_pause": True
+    }
