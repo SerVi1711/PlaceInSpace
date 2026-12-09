@@ -1,0 +1,25 @@
+Макет у Figma: https://www.figma.com/design/n9ieZf15lvGaFVJ0g3to4A/Place-in-Space?m=auto&t=tPyFCrhqQZVuDZrf-6
+
+## Файли
+- `start_screen.png`: стартовий екран
+- `solar_system.png`: головний екран із Сонячною системою
+- `planet_info_earth.png`: панель з даними про планету
+- `style_guide.png`: кольори, шрифти, кнопки
+- `kepler_law1.png`, `kepler_law2.png`, `kepler_law3.png`: екран «Закони Кеплера», вигляд при відкритті кожного закону
+- `kepler_formulas_step1.png`, `kepler_formulas_step2.png`: покроковий розрахунок періодів (3-й закон)
+- `drafts/`: чернетки меню
+
+## Палітра
+- Background: #1A1F2A
+- Card Glass: #1E1E59, #272760
+- Primary Accent: #20228D
+- Borders & Inactive: #21304F, #38496D
+- Secondary Accent: #3C2067, #372D67
+- Text: #ECECEC
+
+## Шрифти
+- Jaldi: логотип «PLACE IN SPACE»
+- Kdam Thmor: меню законів Кеплера
+- Noto Sans Lao, Medium, 32 px: заголовки
+- Inter, Regular, 20 px: основний текст
+- JetBrains Mono, Medium, 16 px: цифри та формули
