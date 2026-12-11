@@ -57,17 +57,18 @@ def calculate_ellipse(a: float = 1.50, e: float = 0.45):
         "perihelion_au": perihelion,
         "aphelion_au": aphelion,
         "orbit_points": points,
-        "formula": "b = a · √(1 - e²);  c = a · e",
+        "formula": "b = a · √(1 − e²)",
         "steps": [
-            f"Крок 1: Обчислюємо малу піввісь еліпса: b = {a} · √(1 - {e}²) = {b} а.о.",
-            f"Крок 2: Знаходимо зміщення Сонця від центру у фокус: c = {a} · {e} = {sun_offset_c} а.о.",
-            f"Крок 3: Найближча точка до Сонця (перигелій): {a} · (1 - {e}) = {perihelion} а.о.",
-            f"Крок 4: Найвіддаленіша точка від Сонця (афелій): {a} · (1 + {e}) = {aphelion} а.о."
+            "Формула: b = a · √(1 − e²)",
+            f"Крок 1: Мала піввісь орбіти: b = {a} · √(1 − {e}²) = {b} а.о.",
+            f"Крок 2: Відстань від центру еліпса до Сонця: c = {a} · {e} = {sun_offset_c} а.о.",
+            f"Крок 3: Перигелій (найближче до Сонця): r_p = {a} · (1 − {e}) = {perihelion} а.о.",
+            f"Крок 4: Афелій (найдальше від Сонця): r_a = {a} · (1 + {e}) = {aphelion} а.о."
         ],
         "explanation": (
-            f"За 1-м законом Кеплера орбіта планети є еліпсом, у одному з фокусів якого розташоване Сонце "
-            f"(зміщене на {sun_offset_c} а.о. від центру). Через це планета то наближається до Сонця на {perihelion} а.о., "
-            f"то віддаляється на {aphelion} а.о."
+            f"a — велика піввісь (а.о.), b — мала піввісь (а.о.), e — ексцентриситет (без одиниць, від 0 до 1), "
+            f"c — зміщення Сонця від центру еліпса (а.о.). "
+            f"Сонце стоїть не в центрі, а у фокусі, тому відстань до планети змінюється від {perihelion} а.о. до {aphelion} а.о."
         )
     }
 
@@ -84,30 +85,43 @@ def calculate_second_law(angle_deg: float = 120, e: float = 0.45, sectors: int =
 
     b = a * math.sqrt(1 - e ** 2)
     total_area = math.pi * a * b
-
     period_days = (a ** 1.5) * 365.25
 
     sector_area = round(total_area * (days / period_days), 4)
     angle_rad = math.radians(angle_deg)
     distance_r = round((a * (1 - e ** 2)) / (1 + e * math.cos(angle_rad)), 4)
 
+    perihelion = round(a * (1 - e), 4)
+    aphelion = round(a * (1 + e), 4)
+    v_perihelion = round(math.sqrt(MU_SUN * ((2 / perihelion) - (1 / a))), 2)
+    v_aphelion = round(math.sqrt(MU_SUN * ((2 / aphelion) - (1 / a))), 2)
+
     return {
         "sector_area_au2": sector_area,
         "distance_r_au": distance_r,
         "sectors_count": sectors,
-        "formula_text": f"A₁ = A₂ = ... = A{sectors} = {sector_area} а.о.²",
+        "perihelion_au": perihelion,
+        "aphelion_au": aphelion,
+        "perihelion_velocity_kms": v_perihelion,
+        "aphelion_velocity_kms": v_aphelion,
+        "formula_text": "v₁ · r₁ = v₂ · r₂",
+        "formula": "v₁ · r₁ = v₂ · r₂",
         "steps": [
-            f"Крок 1: Знаходимо повну площу еліпса: S = π · {a} · {round(b, 4)} = {round(total_area, 4)} а.о.²",
-            f"Крок 2: Визначаємо повний період обертання планети: T = {a}^1.5 · 365.25 = {round(period_days, 1)} діб",
-            f"Крок 3: Обчислюємо площу сектора за {days} діб: {round(total_area, 4)} · ({days} / {round(period_days, 1)}) = {sector_area} а.о.²",
-            f"Крок 4: Знаходимо поточну відстань до Сонця на куті {angle_deg}°: r = {distance_r} а.о."
+            "Формула: v₁ · r₁ = v₂ · r₂",
+            f"Крок 1: Повна площа еліпса: S = π · {a} · {round(b, 4)} = {round(total_area, 4)} а.о.²",
+            f"Крок 2: Період обертання: T = {round(period_days, 1)} діб",
+            f"Крок 3: Площа сектора за {days} діб: A = {round(total_area, 4)} · ({days} / {round(period_days, 1)}) = {sector_area} а.о.²",
+            f"Крок 4: Відстань до Сонця на куті {angle_deg}°: r = {distance_r} а.о.",
+            f"Крок 5: Перигелій і афелій: {v_perihelion} · {perihelion} ≈ {v_aphelion} · {aphelion}"
         ],
         "explanation": (
-            f"За кожні {days} діб радіус-вектор планети замітає однакову площу {sector_area} а.о.². "
-            f"На куті {angle_deg}° відстань до Сонця становить {distance_r} а.о. — "
-            f"чим ближче до Сонця (менше r), тим швидше рухається планета, щоб встигнути покрити ту саму площу."
+            f"A — площа сектора (а.о.²), t — час (доби), T — повний період обертання (доби), "
+            f"r — відстань до Сонця (а.о.), v — швидкість планети (км/с). "
+            f"За рівні проміжки часу замітається однакова площа {sector_area} а.о.². "
+            f"У перигелії та афелії працює v₁ · r₁ = v₂ · r₂: менша відстань — більша швидкість, і навпаки."
         )
     }
+
 
 # 3-й закон Кеплера: калькулятор періодів обертання для двох планет
 @app.get("/api/kepler/periods")
@@ -130,26 +144,30 @@ def calculate_periods(a1: float = 1.00, a2: float = 1.52):
     ratio = round(t2_exact / t1_exact, 4)
 
     return {
-        "formula": "T² = a³  ⇒  T = √(a³)",
+        "formula": "T² = a³",
+        "general_formula": "T² / a³ = 4π² / (G · (M + m))",
         "planet1": {
             "radius_au": a1,
             "period_years": t1,
             "steps": [
-                f"Крок 1: Підносимо радіус до кубу: {a1}³ = {a1_cubed}",
-                f"Крок 2: Добуваємо квадратний корінь: √{a1_cubed} = {t1} земних років"
+                f"Крок 1: Підносимо велику піввісь до кубу: {a1}³ = {a1_cubed}",
+                f"Крок 2: Добуваємо корінь: √{a1_cubed} = {t1} років"
             ]
         },
         "planet2": {
             "radius_au": a2,
             "period_years": t2,
             "steps": [
-                f"Крок 1: Підносимо радіус до кубу: {a2}³ = {a2_cubed}",
-                f"Крок 2: Добуваємо квадратний корінь: √{a2_cubed} = {t2} земних років"
+                f"Крок 1: Підносимо велику піввісь до кубу: {a2}³ = {a2_cubed}",
+                f"Крок 2: Добуваємо корінь: √{a2_cubed} = {t2} років"
             ]
         },
         "comparison": (
-            f"Період другої планети у {ratio} разів більший за період першої, "
-            f"оскільки чим далі планета від Сонця, тим довший її шлях і менша орбітальна швидкість."
+            f"T² = a³ (для Сонця, роки й а.о.); загалом T² / a³ = 4π² / (G · (M + m)). "
+            f"T — період обертання (тут у земних роках, у фізиці зазвичай у секундах), "
+            f"a — велика піввісь (тут в а.о., у фізиці в метрах). "
+            f"Для інших зір чи супутників потрібна загальна формула, де M і m — маси тіл (кг), G — гравітаційна стала. "
+            f"Період другої планети у {ratio} разів більший за період першої."
         )
     }
 
@@ -284,17 +302,19 @@ def calculate_current_velocity(angle_deg: float = 0, a: float = 1.50, e: float =
         "angle_deg": angle_deg,
         "distance_r_au": r_rounded,
         "velocity_kms": v_rounded,
-        "formula": "v = √(μ · (2/r - 1/a))",
+        "formula": "v = √(μ · (2 / r − 1 / a))",
         "steps": [
-            f"Крок 1: Обчислюємо відстань до Сонця на куті {angle_deg}°: r = ({a} · (1 - {e}²)) / (1 + {e} · cos({angle_deg}°)) = {r_rounded} а.о.",
-            f"Крок 2: Підставляємо r у рівняння орбітальної швидкості: v = √({MU_SUN} · (2/{r_rounded} - 1/{a})) = {v_rounded} км/с"
+            "Формула: v = √(μ · (2 / r − 1 / a))",
+            f"Крок 1: Відстань до Сонця на куті {angle_deg}°: r = {r_rounded} а.о.",
+            f"Крок 2: Орбітальна швидкість: v = √({MU_SUN} · (2 / {r_rounded} − 1 / {a})) = {v_rounded} км/с"
         ],
         "explanation": (
-            f"({planet_name}) На куті {angle_deg}° планета знаходиться на відстані {r_rounded} а.о. від Сонця "
-            f"і рухається зі швидкістю {v_rounded} км/с. При наближенні до Сонця гравітаційне притягання розганяє планету, "
-            f"а при віддаленні — сповільнює."
+            f"v — швидкість (км/с), r — поточна відстань до Сонця (а.о.), a — велика піввісь (а.о.), "
+            f"μ — гравітаційний параметр Сонця (підібраний під а.о. і км/с; у СІ беруть G · M у м³/с²). "
+            f"Для {planet_name} на куті {angle_deg}° виходить {v_rounded} км/с на відстані {r_rounded} а.о."
         )
     }
+
 
 # Отримати дані всіх 8 планет
 @app.get("/api/planets")
@@ -376,9 +396,10 @@ def check_planetary_configuration(
                 "should_pause": True,
                 "explanation": (
                     f"{planet_name} та Земля увійшли в конфігурацію «{config_name}» "
-                    f"(кут між радіус-векторами планет становить {round(rel_angle, 1)}°)."
+                    f"(різниця кутів становить {round(rel_angle, 1)}°)."
                 )
             }
+
 
     return {
         "planet": planet_name,
@@ -447,6 +468,9 @@ def step_planetary_configuration(
     new_earth_angle = (earth_angle_deg + sign * w_earth * days_step) % 360
     new_planet_angle = (planet_angle_deg + sign * w_planet * days_step) % 360
     planet_name = PLANETS_DATA[planet_key]["name"]
+    t1 = PLANETS_DATA["earth"]["orbital_period_days"]
+    t2 = PLANETS_DATA[planet_key]["orbital_period_days"]
+    synodic_period_days = round(1.0 / abs((1.0 / t1) - (1.0 / t2)), 2)
 
     return {
         "planet": planet_name,
@@ -455,7 +479,18 @@ def step_planetary_configuration(
         "planet_angle_deg": round(new_planet_angle, 2),
         "configuration": target_config,
         "should_pause": True,
+        "synodic_period_days": synodic_period_days,
+        "formula": "1 / S = |1 / T₁ − 1 / T₂|",
+        "steps": [
+            "Формула: 1 / S = |1 / T₁ − 1 / T₂|",
+            f"Крок 1: Сидеричний період Землі: T₁ = {t1} діб",
+            f"Крок 2: Сидеричний період ({planet_name}): T₂ = {t2} діб",
+            f"Крок 3: Синодичний період: 1 / S = |1 / {t1} − 1 / {t2}|, звідси S = {synodic_period_days} діб",
+            f"Крок 4: Поворот до «{target_config}» на {round(best_delta, 1)}° займає {round(days_step, 1)} діб"
+        ],
         "explanation": (
-            f"Перехід до конфігурації «{target_config}» ({planet_name}) зайняв {round(days_step, 1)} діб."
+            f"T₁ і T₂ — сидеричні періоди Землі та планети {planet_name} (час повного оберту навколо Сонця, у добах), "
+            f"S — синодичний період (час між однаковими конфігураціями, у добах). "
+            f"Період можна рахувати і в роках чи секундах, головне — не змішувати одиниці в одній формулі."
         )
     }
