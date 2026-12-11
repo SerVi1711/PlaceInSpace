@@ -140,7 +140,7 @@
     const c = S.cfg, wasRun = c.run;
     c.planet = name; if (wasRun) { c.run = false; c.play = false; epoch++; activeAng = null; ang = null; clearNote(); updateCap(); }
     ui(); if (wasRun) emit();
-    if (openCard && window.CosmicPlanetCard) window.CosmicPlanetCard.open(name, true);   // картка й політ камери — як в екскурсі
+    if (openCard) send({type: 'fly', name});                                             // лише політ камери: картка планети є тільки в екскурсі
   }
   list.onclick = e => { const b = e.target.closest('button'); if (b) pick(b.dataset.n, true); };
   next.onclick = () => {

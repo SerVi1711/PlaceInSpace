@@ -45,7 +45,7 @@
 .pc-hd h2{margin:0;font-size:24px}.pc-hd small{display:block;margin-top:4px;font:11px ui-monospace,Consolas,monospace;color:var(--mu)}
 .pc-g{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .pc-t{background:#5d5a78;border-radius:10px;padding:12px 12px 14px;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
-.pc-t b{font-weight:500;font-size:14px}
+.pc-t b{font-weight:500;font-size:13px;line-height:1.25}
 .pc-t .v{font-size:15px}.pc-t .v small{font-size:10px;color:#d2d0e6;margin-left:3px}
 .pc-t .sy{font-size:32px;color:var(--cy);line-height:1}
 .pc-r{display:flex;flex-direction:column;gap:9px;font-size:11px;padding:0 2px}
@@ -57,13 +57,14 @@
 
   /* ===== РОЗМІТКА ===== */
   const side = $('.side'), tourBtn = side.querySelectorAll('.bt')[1];
-  const wrap = h('div'), arrow = tourBtn.lastElementChild; arrow.textContent = '^';
+  const wrap = h('div'), arrow = tourBtn.lastElementChild; wrap.hidden = true; arrow.textContent = '>';   // після «Старт» жоден розділ не ввімкнений
   const list = h('div', 'pl-list');
   P.forEach(p => { const b = h('button'); b.dataset.n = p.n; b.append(h('i', '', p.sym), p.n); list.append(b); });
   wrap.append(h('div', 'cap pl-cap', C.planetsCap), list);
   tourBtn.after(wrap);
   tourBtn.onclick = () => {
     wrap.hidden = !wrap.hidden; arrow.textContent = wrap.hidden ? '>' : '^';
+    if (wrap.hidden) close();
     if (!wrap.hidden && S.law) { S.law = 0; S.cur = 0; renderLaws(); window.CosmicKepler.render(); emit(); }   // повертаємось в «Екскурс»
   };
 
@@ -82,14 +83,14 @@
   const pick = (o, ks) => { for (const k of ks) if (o && o[k] != null && o[k] !== '' && !isNaN(+o[k])) return +o[k]; };
   function fromApi(d, base) {
     d = d && (d.planet || d.data || d.result) || d; const r = {...base}; if (!d || typeof d !== 'object') return r;
-    let v = pick(d, ['mass_1e24_kg', 'mass', 'mass_kg']); if (v != null) r.mass = v > 1e6 ? v / 1e24 : v;
+    let v = pick(d, ['mass_10_24_kg', 'mass_1e24_kg', 'mass', 'mass_kg']); if (v != null) r.mass = v > 1e6 ? v / 1e24 : v;
     v = pick(d, ['diameter_km', 'diameter', 'size_km', 'size']); if (v != null) r.d = v;
     else { v = pick(d, ['radius_km', 'radius']); if (v != null) r.d = v < 1e5 ? v * 2 : v / 500; }
     v = pick(d, ['density_kg_m3', 'density']); if (v != null) r.rho = v;
     v = pick(d, ['distance_au', 'distance_from_sun_au', 'semi_major_axis_au', 'a_au', 'au']); if (v != null) r.au = v;
     v = pick(d, ['orbital_period_days', 'period_days', 'year_days', 'year', 'orbital_period']); if (v != null) r.yr = v;
-    v = pick(d, ['orbital_speed_km_s', 'orbital_speed', 'speed_km_s', 'speed', 'velocity']); if (v != null) r.v = v;
-    v = pick(d, ['moons', 'satellites', 'moons_count', 'satellites_count']); if (v != null) r.moons = v;
+    v = pick(d, ['mean_velocity_kms', 'orbital_speed_km_s', 'orbital_speed', 'speed_km_s', 'speed', 'velocity']); if (v != null) r.v = v;
+    v = pick(d, ['moons_count', 'moons', 'satellites', 'satellites_count']); if (v != null) r.moons = v;
     return r;
   }
 
@@ -101,7 +102,7 @@
   function draw(p, status) {
     const x = h('button', 'pc-x', '✕'); x.title = x.ariaLabel = C.close; x.onclick = close;
     const ic = h('div', 'pc-ic', p.sym); ic.style.background = p.col;
-    const t = h('div'); t.append(h('h2', '', p.n), h('small', '', C.planetNo.replace('{n}', P.indexOf(P.find(q => q.n === p.n)) + 1)));
+    const t = h('div'); t.append(h('h2', '', p.n), h('small', '', C.planetNo.replace('{n}', (window.CosmicUI.rank(p.n) || P.indexOf(P.find(q => q.n === p.n)) + 1))));
     const hd = h('div', 'pc-hd'); hd.append(ic, t);
 
     const sy = h('div', 'sy', p.sym);
@@ -109,9 +110,12 @@
     const g = h('div', 'pc-g');
     g.append(tile(C.symbol, sy), tile(C.mass, mass), tile(C.size, val(num(p.d, 0), C.diameter)), tile(C.density, val(num(p.rho, 0), 'кг/м³')));
 
-    const rows = h('div', 'pc-r');
-    rows.append(row(C.distance, `${(+p.au).toLocaleString('uk-UA', {minimumFractionDigits: 2, maximumFractionDigits: 2})} ${C.au}`), row(C.year, daysTxt(p.yr)), row(C.speed, `${num(p.v, 1)} ${C.kms}`), row(C.moons, num(p.moons, 0)));
-    card.replaceChildren(x, hd, g, rows, h('div', 'pc-s', status || ''));
+    /* Відстань, рік, швидкість і супутники — такі самі плитки, як «Символ», «Маса», «Розмір», «Густина» */
+    const yrBig = p.yr >= 1000, yr = h('div', 'v', yrBig ? num(p.yr / 365.25, 2) : num(p.yr, 2));
+    yr.append(h('small', '', yrBig ? `${C.years} · ${num(p.yr, 0)} ${C.days}` : (+p.yr % 10 === 1 && +p.yr % 100 !== 11 && Number.isInteger(+p.yr) ? C.day1 : C.days)));
+    g.append(tile(C.distance, val((+p.au).toLocaleString('uk-UA', {minimumFractionDigits: 2, maximumFractionDigits: 2}), C.au)),
+             tile(C.year, yr), tile(C.speed, val(num(p.v, 1), C.kms)), tile(C.moons, val(num(p.moons, 0), '')));
+    card.replaceChildren(x, hd, g, h('div', 'pc-s', status || ''));
   }
 
   /* ===== ДАНІ З СЕРВЕРА (TASK-25) ===== */
@@ -130,7 +134,7 @@
     const timer = setTimeout(() => ctl.abort(), 60000);            // Render на безкоштовному плані «прокидається» до ~50 с
     const tried = []; let net = false;
     try {
-      outer: for (const path of PATHS) for (const name of [base.n, base.en]) {
+      outer: for (const path of PATHS) for (const name of [base.en, base.n]) {
         if (!path.includes('{name}') && name !== base.n) continue;
         const url = API + path.replace('{name}', encodeURIComponent(name));
         let r;
@@ -151,7 +155,10 @@
   }
 
   /* ===== ВІДКРИТИ / ЗАКРИТИ ===== */
+  /* Картка доступна лише в розділі «Екскурс»: список відкрито, закони й конфігурації вимкнені */
+  const active = () => !wrap.hidden && !S.law && !(S.cfg && S.cfg.on);
   function open(name, fly) {
+    if (!active()) return;
     const base = P.find(p => p.n === name); if (!base) return;
     list.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.n === name));
     draw(base, C.loading); card.classList.add('open'); card.setAttribute('aria-hidden', 'false'); load(base);
@@ -165,7 +172,8 @@
   /* Клік по планеті в галактиці (те саме повідомлення, що слухає app.js) */
   addEventListener('message', e => {
     if (e.source !== $('#gal').contentWindow) return;
-    const m = e.data || {}; if (m.type === 'focus') { open(m.name, false); if (!S.law) setTimeout(() => $('#gal').contentWindow.postMessage({type: 'fly', name: m.name}, '*'), 60); }
+    const m = e.data || {}; if (m.type === 'focus') { if (!active()) return; open(m.name, false); if (!S.law) setTimeout(() => $('#gal').contentWindow.postMessage({type: 'fly', name: m.name}, '*'), 60); }
   });
+  addEventListener('kepler:state', () => { if (card.classList.contains('open') && !active()) close(); });   // вийшли з екскурсу — картка ховається
   window.CosmicPlanetCard = {open, close};
 })();
