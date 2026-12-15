@@ -41,6 +41,7 @@
 .fx-ex .ev{border-left:3px solid var(--cy);padding-left:10px}
 .fx-ex .mu{color:var(--mu);font-size:12px}
 .fx-gl{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px;font-size:12px;line-height:1.45}.fx-gl li{color:var(--mu)}.fx-gl b{color:var(--cy);margin-right:6px}
+.fx-ex ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px;font-size:12px}.fx-ex li b{color:var(--cy);display:inline-block;min-width:74px}
 .fx.min .fx-bd{display:none}
 .pc{bottom:calc(var(--fx-h) + 24px)}
 @media(max-width:800px){.pc{bottom:0}}`;

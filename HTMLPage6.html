@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <style>
+        body { margin: 0; background: #000010; overflow: hidden; }
+        #eBox {
+            position: fixed; left: 14px; bottom: 14px; padding: 8px 12px; border-radius: 8px;
+            background: rgba(10, 14, 36, 0.7); color: #cdd5ee; font: 13px system-ui, sans-serif;
+        }
+        #eBox input { vertical-align: middle; width: 160px; accent-color: #f2a93b; }
+        #eBox .row { margin-top: 8px; display: flex; gap: 6px; align-items: center; }
+        #eBox button { background: rgba(255,255,255,.08); color: #e6ebf8; border: 1px solid #2b3556;
+            border-radius: 6px; padding: 5px 10px; font: inherit; cursor: pointer; }
+        #eBox button:hover { background: rgba(255,255,255,.16); }
+        #angle { color: #ffd34d; font-variant-numeric: tabular-nums; margin-left: 6px; }
+    </style>
+    <script type="importmap">
+        {
+          "imports": {
+            "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+            "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+          }
+        }
+    </script>
+</head>
+<body>
+    <div id="eBox">Форма орбіти e: <input id="eSlider" type="range" min="0" max="0.9" step="0.01" value="0.12">
+        <div class="row"><button id="fastBtn">⏩ ×1</button><button id="stopBtn">⏹ Стоп</button><span id="angle"></span></div>
+    </div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 55, 70);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.toneMapping = THREE.ACESFilmicToneMapping;
+        document.body.appendChild(renderer.domElement);
+        const dom = renderer.domElement;
+
+        scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+        const sunLight = new THREE.PointLight(0xffddaa, 4.5, 0, 0);
+        scene.add(sunLight);
+
+        // ---------- Текстури (малюємо на canvas) ----------
+        // М'яка пляма; повторюється зліва/справа, щоб не було шва
+        function blobOn(ctx, w, x, y, r, color) {
+            for (const dx of [-w, 0, w]) {
+                const g = ctx.createRadialGradient(x + dx, y, 0, x + dx, y, r);
+                g.addColorStop(0, color);
+                g.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.fillStyle = g;
+                ctx.fillRect(x + dx - r, y - r, r * 2, r * 2);
+            }
+        }
+        function finishTexture(c) {
+            const tex = new THREE.CanvasTexture(c);
+            tex.colorSpace = THREE.SRGBColorSpace;
+            return tex;
+        }
+
+        function makeSunTexture() {
+            const w = 1024, h = 512;
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#ffcc00';
+            ctx.fillRect(0, 0, w, h);
+            for (let i = 0; i < 400; i++) {
+                const light = Math.random() > 0.5;
+                blobOn(ctx, w, Math.random() * w, Math.random() * h, 15 + Math.random() * 40,
+                    light ? 'rgba(255, 245, 160, 0.35)' : 'rgba(230, 110, 0, 0.35)');
+            }
+            for (let i = 0; i < 8; i++) {
+                blobOn(ctx, w, Math.random() * w, h * 0.3 + Math.random() * h * 0.4, 20 + Math.random() * 25, 'rgba(120, 40, 0, 0.8)');
+            }
+            return finishTexture(c);
+        }
+
+        // Земля: океан, суша, пустелі, хмари, полярні шапки
+        function makeEarthTexture() {
+            const w = 1024, h = 512;
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#1d4f9e'; ctx.fillRect(0, 0, w, h);
+            for (let i = 0; i < 70; i++) blobOn(ctx, w, Math.random() * w, h * 0.2 + Math.random() * h * 0.6, 20 + Math.random() * 45, 'rgba(60,140,60,0.95)');
+            for (let i = 0; i < 25; i++) blobOn(ctx, w, Math.random() * w, h * 0.3 + Math.random() * h * 0.4, 15 + Math.random() * 30, 'rgba(190,160,100,0.6)');
+            for (let i = 0; i < 90; i++) blobOn(ctx, w, Math.random() * w, Math.random() * h, 15 + Math.random() * 40, 'rgba(255,255,255,0.3)');
+            ctx.fillStyle = '#f2f6ff';
+            ctx.fillRect(0, 0, w, h * 0.07); ctx.fillRect(0, h * 0.93, w, h * 0.07);
+            return finishTexture(c);
+        }
+
+        // Юпітер: горизонтальні смуги та Велика червона пляма
+        function makeJupiterTexture() {
+            const w = 512, h = 256;
+            const c = document.createElement('canvas');
+            c.width = w; c.height = h;
+            const ctx = c.getContext('2d');
+            const cols = ['#e8d2b0', '#b98c5e', '#e2c39a', '#a9744a', '#e8d2b0', '#c08a5a', '#ead8b8', '#a9744a', '#e2c39a'];
+            const g = ctx.createLinearGradient(0, 0, 0, h);
+            cols.forEach((col, i) => g.addColorStop(i / (cols.length - 1), col));
+            ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+            ctx.fillStyle = '#b5432b';
+            ctx.beginPath(); ctx.ellipse(w * 0.7, h * 0.62, 26, 14, 0, 0, Math.PI * 2); ctx.fill();
+            return finishTexture(c);
+        }
+
+        function makeGlowTexture() {
+            const c = document.createElement('canvas');
+            c.width = c.height = 256;
+            const ctx = c.getContext('2d');
+            const g = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+            g.addColorStop(0.0, 'rgba(255, 230, 120, 1)');
+            g.addColorStop(0.3, 'rgba(255, 170, 0, 0.5)');
+            g.addColorStop(1.0, 'rgba(255, 120, 0, 0)');
+            ctx.fillStyle = g;
+            ctx.fillRect(0, 0, 256, 256);
+            return new THREE.CanvasTexture(c);
+        }
+
+        // ---------- Сонце ----------
+        const sun = new THREE.Mesh(
+            new THREE.SphereGeometry(1.2, 64, 64),
+            new THREE.MeshBasicMaterial({ map: makeSunTexture(), toneMapped: false }));
+        scene.add(sun);
+        const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: makeGlowTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+        glow.scale.set(6.5, 6.5, 1);
+        scene.add(glow);
+
+        // Зірки
+        {
+            const pts = [];
+            for (let i = 0; i < 900; i++) {
+                const v = new THREE.Vector3().randomDirection().multiplyScalar(320 + Math.random() * 80);
+                pts.push(v.x, v.y, v.z);
+            }
+            const g = new THREE.BufferGeometry();
+            g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+            scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xaab4d4, size: 0.5, sizeAttenuation: false })));
+        }
+
+        const controls = new OrbitControls(camera, dom);
+        controls.enableDamping = true;
+        controls.minDistance = 1.5;
+        controls.maxDistance = 200;
+
+        // ================= TASK-17: орбіти, Сонце у фокусі =================
+        const DATA = [
+            { name: 'Меркурій', a: 4.5,  e: 0.30, color: 0xb9a89a, r: 0.30 },
+            { name: 'Венера',   a: 7.2,  e: 0.10, color: 0xe3b36a, r: 0.45 },
+            { name: 'Земля',    a: 10,   e: 0.12, color: 0x4aa8ff, r: 0.48, tex: makeEarthTexture },
+            { name: 'Марс',     a: 14,   e: 0.15, color: 0xd9603b, r: 0.38 },
+            { name: 'Юпітер',   a: 21,   e: 0.10, color: 0xd8b48a, r: 1.25, tex: makeJupiterTexture },
+            { name: 'Сатурн',   a: 28,   e: 0.10, color: 0xe8d49a, r: 1.00, ring: true },
+            { name: 'Уран',     a: 35,   e: 0.08, color: 0x8fe0e6, r: 0.70 },
+            { name: 'Нептун',   a: 42,   e: 0.06, color: 0x4a6cf0, r: 0.68 },
+        ];
+        const ORBIT_POINTS = 256;
+        const pickables = [];
+        const planets = DATA.map((d, i) => {
+            const p = { ...d, index: i, M: 0 };
+            const map = d.tex ? d.tex() : null;
+            p.mesh = new THREE.Mesh(new THREE.SphereGeometry(d.r, 32, 32),
+                new THREE.MeshStandardMaterial({ color: map ? 0xffffff : d.color, map, roughness: 0.8 }));
+            scene.add(p.mesh);
+            const hit = new THREE.Mesh(new THREE.SphereGeometry(Math.max(d.r * 2.2, 0.9), 12, 12),
+                new THREE.MeshBasicMaterial({ visible: false }));
+            hit.userData.i = i;
+            p.mesh.add(hit); pickables.push(hit);
+            if (d.ring) {
+                const ring = new THREE.Mesh(new THREE.RingGeometry(d.r * 1.4, d.r * 2.3, 64),
+                    new THREE.MeshBasicMaterial({ color: 0xcdb98a, side: THREE.DoubleSide, transparent: true, opacity: 0.75 }));
+                ring.rotation.x = -Math.PI / 2 + 0.45;
+                p.mesh.add(ring);
+            }
+            // Лінія орбіти: буфер створюється ОДИН раз, далі лише переписуємо числа
+            p.geom = new THREE.BufferGeometry();
+            p.geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ORBIT_POINTS * 3), 3));
+            p.line = new THREE.LineLoop(p.geom,
+                new THREE.LineBasicMaterial({ color: 0x6f7ba6, transparent: true, opacity: 0.7, toneMapped: false }));
+            p.line.frustumCulled = false;
+            scene.add(p.line);
+            p.n = Math.pow(10 / d.a, 1.5);          // 3-й закон Кеплера: T ∝ a^1.5
+            return p;
+        });
+        let focus = 2;
+
+        function updateOrbitLine(p) {
+            const b = p.a * Math.sqrt(1 - p.e * p.e);
+            const pos = p.geom.attributes.position;
+            for (let i = 0; i < ORBIT_POINTS; i++) {
+                const t = (i / ORBIT_POINTS) * Math.PI * 2;
+                pos.setXYZ(i, p.a * Math.cos(t) - p.a * p.e, 0, b * Math.sin(t));
+            }
+            pos.needsUpdate = true;
+        }
+        planets.forEach(updateOrbitLine);
+
+        // ================= TASK-18: рух за Кеплером + сектори =================
+        // Рівняння Кеплера M = E - e·sin E методом Ньютона: збігається швидко навіть при e = 0.9
+        function solveKepler(M, e) {
+            let E = e < 0.8 ? M : Math.PI;
+            for (let i = 0; i < 8; i++) E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+            return E;
+        }
+        function orbitPos(p, M, out = new THREE.Vector3()) {
+            const E = solveKepler(M, p.e);
+            return out.set(p.a * (Math.cos(E) - p.e), 0, p.a * Math.sqrt(1 - p.e * p.e) * Math.sin(E));
+        }
+
+        // Сектори: буфери створюються один раз; видиму частину задає setDrawRange
+        const N = 16, dM = (Math.PI * 2) / N, MAX_STEPS = 48;
+        const sectors = [], endM = new Array(N).fill(null);
+        let curK = -1, lastMw = -1;
+        for (let k = 0; k < N; k++) {
+            const geom = new THREE.BufferGeometry();
+            geom.setAttribute('position', new THREE.BufferAttribute(new Float32Array(MAX_STEPS * 9), 3));
+            geom.setDrawRange(0, 0);
+            const m = new THREE.Mesh(geom, new THREE.MeshBasicMaterial({
+                color: new THREE.Color().setHSL(k / N, 0.75, 0.55), transparent: true, opacity: 0.6,
+                side: THREE.DoubleSide, toneMapped: false }));
+            m.frustumCulled = false;
+            sectors.push(m); scene.add(m);
+        }
+        const va = new THREE.Vector3(), vb = new THREE.Vector3();
+        function buildSector(k, end) {
+            const p = planets[focus], m0 = k * dM;
+            const steps = Math.min(MAX_STEPS, Math.max(2, Math.ceil(MAX_STEPS * (end - m0) / dM)));
+            const attr = sectors[k].geometry.attributes.position, v = attr.array;
+            let j = 0;
+            for (let i = 0; i < steps; i++) {
+                orbitPos(p, m0 + (end - m0) * i / steps, va);
+                orbitPos(p, m0 + (end - m0) * (i + 1) / steps, vb);
+                v[j++] = 0; v[j++] = 0; v[j++] = 0;
+                v[j++] = va.x; v[j++] = va.y; v[j++] = va.z;
+                v[j++] = vb.x; v[j++] = vb.y; v[j++] = vb.z;
+            }
+            attr.needsUpdate = true;
+            sectors[k].geometry.setDrawRange(0, steps * 3);
+        }
+        function clearSectors() {
+            for (let k = 0; k < N; k++) { endM[k] = null; sectors[k].geometry.setDrawRange(0, 0); }
+            curK = -1; lastMw = -1;
+        }
+
+        // Повзунок: подія лише запам'ятовує значення, перебудова відбувається раз за кадр
+        const eSlider = document.getElementById('eSlider');
+        let pendingE = null;
+        eSlider.addEventListener('input', () => { pendingE = +eSlider.value; });
+
+        // ================= Час: прискорення і повна зупинка =================
+        let timeScale = 1, lastScale = 1;
+        const fastBtn = document.getElementById('fastBtn'), stopBtn = document.getElementById('stopBtn');
+        const speedSteps = [1, 2, 4, 8];
+        fastBtn.onclick = () => {
+            lastScale = speedSteps[(speedSteps.indexOf(lastScale) + 1) % speedSteps.length];
+            if (timeScale !== 0) timeScale = lastScale;
+            fastBtn.textContent = '⏩ ×' + lastScale;
+        };
+        stopBtn.onclick = () => {
+            timeScale = timeScale === 0 ? lastScale : 0;
+            stopBtn.textContent = timeScale === 0 ? '▶ Далі' : '⏹ Стоп';
+        };
+
+        // ================= Геометрія при зупинці: стрілки + дуга кута =================
+        const geo = new THREE.Group();
+        geo.visible = false;
+        scene.add(geo);
+        const arrows = planets.map(() => {
+            const a = new THREE.ArrowHelper(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0.03, 0), 1, 0xffffff, 0.5, 0.25);
+            geo.add(a);
+            return a;
+        });
+        geo.add(new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.03, 0), new THREE.Vector3(6, 0.03, 0)]),
+            new THREE.LineBasicMaterial({ color: 0x888888 })));
+        const ARC = 64, ARC_R = 2.5;
+        const arcGeom = new THREE.BufferGeometry();
+        arcGeom.setAttribute('position', new THREE.BufferAttribute(new Float32Array((ARC + 1) * 3), 3));
+        const arcLine = new THREE.Line(arcGeom, new THREE.LineBasicMaterial({ color: 0xffd34d }));
+        arcLine.frustumCulled = false;
+        geo.add(arcLine);
+        const angleEl = document.getElementById('angle');
+        const tmpDir = new THREE.Vector3();
+
+        function updateGeometry() {
+            planets.forEach((p, i) => {
+                const pos = p.mesh.position;
+                arrows[i].setDirection(tmpDir.copy(pos).normalize());
+                arrows[i].setLength(Math.max(pos.length() - p.r, 0.8), 0.5, 0.25);
+            });
+            const pos = planets[focus].mesh.position;
+            let theta = Math.atan2(pos.z, pos.x);
+            if (theta < 0) theta += Math.PI * 2;
+            const attr = arcGeom.attributes.position;
+            for (let i = 0; i <= ARC; i++) {
+                const f = theta * i / ARC;
+                attr.setXYZ(i, ARC_R * Math.cos(f), 0.03, ARC_R * Math.sin(f));
+            }
+            attr.needsUpdate = true;
+            angleEl.textContent = 'θ = ' + (theta * 180 / Math.PI).toFixed(1) + '°';
+        }
+
+        // ================= Клік по планеті + плавний політ камери =================
+        const UP = new THREE.Vector3(0, 1, 0);
+        const ease = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+        let flight = null, follow = false;
+
+        function planetDest(i) {
+            const p = planets[i], d = Math.max(p.r * 7, 3);
+            return () => {
+                const pos = p.mesh.position;
+                const off = pos.clone().negate(); off.y = 0;
+                if (off.lengthSq() < 1e-6) off.set(1, 0, 0);
+                off.normalize().applyAxisAngle(UP, 0.6).multiplyScalar(d);
+                off.y += d * 0.35;
+                return { pos: pos.clone().add(off), target: pos.clone() };
+            };
+        }
+        function selectPlanet(i, fromMessage = false) {
+            focus = i; clearSectors();
+            pendingE = null;                         // старе значення повзунка не має потрапити на нову планету
+            eSlider.value = planets[i].e;
+            follow = true;
+            flight = { t: 0, dur: 2.2, fp: camera.position.clone(), ft: controls.target.clone(), get: planetDest(i) };
+            controls.enabled = false;
+            if (!fromMessage) notify({ type: 'planetSelected', index: i, name: planets[i].name });   // відповідь лише на власний клік, без "луни"
+        }
+
+        const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+        function pick(ev) {
+            ndc.set((ev.clientX / window.innerWidth) * 2 - 1, -(ev.clientY / window.innerHeight) * 2 + 1);
+            ray.setFromCamera(ndc, camera);
+            const hit = ray.intersectObjects([sun, ...pickables], false)[0];
+            return hit && hit.object !== sun ? hit.object.userData.i : -1;
+        }
+        let down = null, moveEv = null;
+        dom.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY }; });
+        dom.addEventListener('pointerup', e => {
+            if (!down) return;
+            const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
+            down = null;
+            if (moved > 5) return;
+            const i = pick(e);
+            if (i >= 0) selectPlanet(i);
+        });
+        dom.addEventListener('pointermove', e => { moveEv = e; });     // обробка раз за кадр
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        window.addEventListener('resize', onResize);
+
+        // ================= Обмін повідомленнями з основним сайтом (postMessage) =================
+        // Сцена -> сайт:  { source:'space-scene', type:'ready' | 'planetSelected' | 'timeScale', ... }
+        // Сайт -> сцена:  { source:'site', type:'selectPlanet', index } | { source:'site', type:'setTimeScale', value }
+        const TARGET_ORIGIN = location.origin === 'null' ? '*' : location.origin;   // 'null' лише при відкритті з file://
+        function notify(msg) {
+            if (window.parent !== window) window.parent.postMessage({ source: 'space-scene', ...msg }, TARGET_ORIGIN);
+        }
+        function setTimeScale(v) {
+            timeScale = v;
+            if (v > 0) lastScale = v;
+            fastBtn.textContent = '⏩ ×' + lastScale;
+            stopBtn.textContent = timeScale === 0 ? '▶ Далі' : '⏹ Стоп';
+            notify({ type: 'timeScale', value: v });
+        }
+        window.addEventListener('message', e => {
+            if (e.source !== window.parent) return;                                  // лише від батьківської сторінки
+            if (location.origin !== 'null' && e.origin !== location.origin) return;  // лише з нашого сайту
+            const m = e.data;
+            if (!m || typeof m !== 'object' || m.source !== 'site') return;
+            if (m.type === 'selectPlanet' && Number.isInteger(m.index) && m.index >= 0 && m.index < planets.length) {
+                selectPlanet(m.index, true);
+            } else if (m.type === 'setTimeScale' && typeof m.value === 'number' && m.value >= 0 && m.value <= 8) {
+                setTimeScale(m.value);
+            }
+        });
+
+        // ---------- Цикл анімації ----------
+        const clock = new THREE.Clock(), v3 = new THREE.Vector3(), prev = new THREE.Vector3();
+        function frame() {
+            const dt = Math.min(clock.getDelta(), 0.05);
+            const simDt = dt * timeScale;
+            sun.rotation.y += 0.12 * simDt;
+
+            // повзунок: одна перебудова за кадр
+            if (pendingE !== null) {
+                const pl = planets[focus]; pl.e = pendingE; pendingE = null;
+                updateOrbitLine(pl);
+                for (let k = 0; k < N; k++) if (endM[k] !== null) buildSector(k, endM[k]);
+            }
+
+            planets.forEach(p => {
+                p.M += simDt * 0.6 * p.n;
+                const Mw = ((p.M % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+                orbitPos(p, Mw, p.mesh.position);
+                if (!p.ring) p.mesh.rotation.y += simDt * 2;
+            });
+
+            // сектор за вибраною планетою (не перебудовуємо, якщо планета не зсунулась)
+            const fp = planets[focus];
+            const Mw = ((fp.M % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+            if (Mw !== lastMw) {
+                const k = Math.floor(Mw / dM);
+                if (k !== curK) {
+                    const pk = (k + N - 1) % N;
+                    if (curK === pk) { endM[pk] = (pk + 1) * dM; buildSector(pk, endM[pk]); }
+                    curK = k;
+                }
+                endM[k] = Mw; buildSector(k, Mw);
+                lastMw = Mw;
+            }
+
+            if (flight) {
+                flight.t += dt;
+                const s = ease(Math.min(1, flight.t / flight.dur)), d = flight.get();
+                camera.position.lerpVectors(flight.fp, d.pos, s);
+                controls.target.lerpVectors(flight.ft, d.target, s);
+                if (flight.t >= flight.dur) { flight = null; controls.enabled = true; }
+            } else if (follow) {
+                prev.copy(controls.target);
+                controls.target.copy(fp.mesh.position);
+                camera.position.add(v3.subVectors(controls.target, prev));
+            }
+
+            // курсор-«рука» над планетою: один промінь за кадр
+            if (moveEv && !down) { dom.style.cursor = pick(moveEv) >= 0 ? 'pointer' : ''; moveEv = null; }
+
+            geo.visible = (timeScale === 0);
+            if (geo.visible) updateGeometry(); else angleEl.textContent = '';
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        // ---------- Старт / зупинка рендеру ----------
+        // Якщо вкладку згорнули або сцену сховали (інший розділ), рахувати 3D немає сенсу.
+        let rafId = 0, running = false, tabVisible = !document.hidden, inView = true;
+        function loop() { rafId = requestAnimationFrame(loop); frame(); }
+        function start() { if (running) return; running = true; clock.getDelta(); loop(); }
+        function stop()  { running = false; cancelAnimationFrame(rafId); }
+        function sync()  { (tabVisible && inView) ? start() : stop(); }
+
+        const onVisibility = () => { tabVisible = !document.hidden; sync(); };
+        document.addEventListener('visibilitychange', onVisibility);
+        const observer = new IntersectionObserver(([en]) => { inView = en.isIntersecting; sync(); });
+        observer.observe(dom);
+
+        // ---------- Повне прибирання (при виході зі сторінки / з розділу) ----------
+        function dispose() {
+            stop();
+            observer.disconnect();
+            document.removeEventListener('visibilitychange', onVisibility);
+            window.removeEventListener('resize', onResize);
+            scene.traverse(o => {
+                if (o.geometry) o.geometry.dispose();
+                const ms = o.material ? [].concat(o.material) : [];
+                ms.forEach(m => { if (m.map) m.map.dispose(); m.dispose(); });
+            });
+            controls.dispose();
+            renderer.dispose();
+            renderer.forceContextLoss();
+            dom.remove();
+        }
+        window.addEventListener('pagehide', e => { if (!e.persisted) dispose(); });
+        window.spaceScene = { start, stop, dispose, renderer };   // для основного сайту; renderer.info.memory — для перевірки витоків
+
+        start();
+        notify({ type: 'ready', planets: DATA.map(d => d.name) });
+    </script>
+</body>
+</html>
