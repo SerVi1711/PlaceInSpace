@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Place in Space</title>
   <meta name="color-scheme" content="dark">
-  <script>window.COSMIC_API = 'https://placeinspace-backend.onrender.com';  // адреса бекенда (раніше за замовчуванням був localhost:8000)</script>
+  <script>window.COSMIC_API = 'https://placeinspace-backend.onrender.com';  // адреса бекенда (раніше за замовчуванням був localhost:8000)
+    /* Одразу «будимо» сервер (на безкоштовному Render він засинає) — поки вантажаться файли сайту, він уже прокидається */
+    fetch(window.COSMIC_API + '/api/hello').catch(() => {});
+  </script>
   <style>html,body{margin:0;min-height:100%;background:#2d2250;color:#eef1fb;font-family:"Segoe UI",system-ui,sans-serif}</style>
 </head>
 <body>
