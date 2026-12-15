@@ -1,7 +1,7 @@
 /* ============================================================
-   app.js — каркас сайту, стилі, спільний стан і міст до HTMLPage3
+   app.js — каркас сайту, стилі, спільний стан і міст до HTMLPage4
    Підключається ПІСЛЯ texts.js. Малює розмітку з макета.
-   Галактика — це ваш HTMLPage3.html у блоці <iframe>.
+   Галактика — це ваш HTMLPage4.html у блоці <iframe>.
    Сайт надсилає їй стан S через postMessage, а вона повідомляє про клік по планеті.
    ============================================================ */
 (() => {
@@ -67,15 +67,29 @@ select{background:var(--inp);color:#fff;border:1px solid #4a56b0;border-radius:6
 .cv iframe{position:absolute;inset:0;width:100%;height:100%;border:0;display:block}`;
   document.head.appendChild(style);
 
-  /* Радіуси орбіт у а.о. для списків планет (назви збігаються з HTMLPage3) */
-  const PL = {'Меркурій': .39, 'Венера': .72, 'Земля': 1, 'Марс': 1.52, 'Юпітер': 5.2};
+  /* ===== ДАНІ ПЛАНЕТ: a (а.о.) та e беруться з бекенда (/api/planets, /api/kepler/limits) ===== */
+  const API = window.COSMIC_API || 'http://localhost:8000';
+  const KEYS = {'Меркурій': 'mercury', 'Венера': 'venus', 'Земля': 'earth', 'Марс': 'mars', 'Юпітер': 'jupiter', 'Сатурн': 'saturn', 'Уран': 'uranus', 'Нептун': 'neptune'};
+  /* Запасні числа — лише на випадок, коли сервер не відповів (наприклад, Render ще «прокидається»).
+     Щойно сервер відповість, усі значення замінюються його даними. */
+  const FALLBACK = {'Меркурій': [.387, .206], 'Венера': [.723, .007], 'Земля': [1, .017], 'Марс': [1.524, .094],
+                    'Юпітер': [5.204, .049], 'Сатурн': [9.582, .052], 'Уран': [19.201, .047], 'Нептун': [30.047, .01]};
+  const DATA = {src: 'fallback', limits: {e: [0, .9], a: [.3, 31]}, planets: {}, order: Object.keys(FALLBACK)};
+  const PL = {};                                               // назва → велика піввісь, а.о. (для списків планет у 3 законі)
+  Object.entries(FALLBACK).forEach(([n, [a, e]]) => { DATA.planets[n] = {key: KEYS[n], a, e}; PL[n] = a; });
+  /* Масштаб орбіт у самій галактиці (a у «сцені», а.о.) — її власна властивість; галактика надсилає його у повідомленні ready.
+     Саме ним малюється вибрана планета в 1–2 законі, тому вона лишається на своїй орбіті. */
+  DATA.visual = {'Меркурій': .45, 'Венера': .72, 'Земля': 1, 'Марс': 1.4, 'Юпітер': 2.1, 'Сатурн': 2.8, 'Уран': 3.5, 'Нептун': 4.2};
+  const rank = n => DATA.order.indexOf(n) + 1;                 // номер планети від Сонця (за a із сервера)
 
   /* ЄДИНИЙ СТАН. Початкові e та a беруться від Землі з вашої галактики (e=0.12, a=10 → 1 а.о.) */
   const S = {
-    law: 0, focus: 'Земля', e: .12, a: 1, speed: 1, sec: true,          // 1-й закон
+    law: 0, focus: 'Земля', e: DATA.planets['Земля'].e, a: DATA.planets['Земля'].a, speed: 1, sec: true,          // 1-й закон
     theta: 120, n: 4, dt: 30, hl: true,                                  // 2-й закон
-    p1: 'Земля', p2: 'Марс', a1: 1, a2: 1.52, res: null, cur: 0          // 3-й закон
+    p1: 'Земля', p2: 'Марс', a1: PL['Земля'], a2: PL['Марс'], res: null, cur: 0,         // 3-й закон
+    bases: {}                                                            // базові e планет (із сервера) для галактики
   };
+  const syncBases = () => { Object.entries(DATA.planets).forEach(([n, p]) => S.bases[n] = {e: p.e, a: p.a}); };
   const emit = () => window.dispatchEvent(new CustomEvent('kepler:state'));   // «щось змінилось»
 
   document.title = T.pageTitle;
@@ -88,20 +102,18 @@ select{background:var(--inp);color:#fff;border:1px solid #4a56b0;border-radius:6
       <button class="bt">${esc(T.tour)} <span>&gt;</span></button>
       <button class="bt">${esc(T.configs)} <span>&gt;</span></button>
       <div id="set"></div>
-      <div class="card calc" id="calc" hidden></div>
     </aside>
     <main class="main"><div class="bar"><h1>${esc(T.galaxyTitle)}</h1></div>
       <div class="work">
         <div class="cv" id="cv">
-          <iframe id="gal" src="HTMLPage3.html" title="${esc(T.galaxyTitle)}"></iframe>
+          <iframe id="gal" src="HTMLPage4.html" title="${esc(T.galaxyTitle)}"></iframe>
           <div class="cap2" id="cap2"></div>
         </div>
-        <section class="steps" id="steps" hidden></section>
       </div>
     </main>
   </div>`;
 
-  /* ===== МІСТ ДО ГАЛАКТИКИ (HTMLPage3.html) ===== */
+  /* ===== МІСТ ДО ГАЛАКТИКИ (HTMLPage4.html) ===== */
   const frame = $('#gal');
   const post = () => frame.contentWindow && frame.contentWindow.postMessage(
     {type: 'state', state: JSON.parse(JSON.stringify(S))}, '*');       // копія стану для галактики
@@ -109,9 +121,9 @@ select{background:var(--inp);color:#fff;border:1px solid #4a56b0;border-radius:6
   window.addEventListener('message', e => {
     if (e.source !== frame.contentWindow) return;
     const m = e.data || {};
-    if (m.type === 'ready') post();                                    // галактика завантажилась
+    if (m.type === 'ready') { if (m.visual) Object.assign(DATA.visual, m.visual); post(); }                                    // галактика завантажилась
     if (m.type === 'focus' && S.law !== 3) {                           // клік по планеті
-      S.focus = m.name; S.e = m.e; S.a = m.a;
+      const b = DATA.planets[m.name]; S.focus = m.name; S.e = b ? b.e : m.e; S.a = m.a;     // e — із сервера, a — з галактики (планета лишається на орбіті)
       window.dispatchEvent(new Event('galaxy:focus'));                 // панель оновить поля
       emit();
     }
@@ -132,5 +144,24 @@ select{background:var(--inp);color:#fff;border:1px solid #4a56b0;border-radius:6
   $('#tl').onclick = () => { const l = $('#laws'); l.hidden = !l.hidden; $('#tl').lastElementChild.textContent = l.hidden ? '>' : '^'; };
   renderLaws();
 
-  window.CosmicUI = {S, T, PL, $, h, esc, emit, renderLaws};
+  /* Завантаження даних із сервера; після відповіді оновлюємо базові значення й повідомляємо решту модулів */
+  async function loadData() {
+    try {
+      const [pl, lim] = await Promise.all([fetch(API + '/api/planets').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }),
+                                           fetch(API + '/api/kepler/limits').then(r => r.ok ? r.json() : null).catch(() => null)]);
+      const list = Object.entries(pl).filter(([, p]) => p && p.name && p.semi_major_axis_au != null && p.eccentricity != null);
+      if (!list.length) throw new Error('порожня відповідь /api/planets');
+      list.forEach(([key, p]) => { DATA.planets[p.name] = {key, a: +p.semi_major_axis_au, e: +p.eccentricity}; PL[p.name] = +p.semi_major_axis_au; });
+      DATA.order = Object.keys(DATA.planets).sort((x, y) => DATA.planets[x].a - DATA.planets[y].a);
+      if (lim) DATA.limits = {e: [lim.eccentricity.min, lim.eccentricity.max], a: [lim.semi_major_axis_au.min, lim.semi_major_axis_au.max]};
+      DATA.src = 'server'; syncBases();
+      const b = DATA.planets[S.focus];
+      if (b && S.law !== 1 && S.law !== 2) { S.e = b.e; S.a = DATA.visual[S.focus] ?? S.a; }           // користувач ще нічого не міняв — беремо базові
+      if (S.law !== 3) { S.a1 = PL[S.p1]; S.a2 = PL[S.p2]; }
+      window.dispatchEvent(new CustomEvent('cosmic:data')); emit();
+    } catch (err) { console.warn('[app] дані планет із сервера не отримано, діють запасні числа:', err.message); }
+  }
+  syncBases(); loadData();
+
+  window.CosmicUI = {S, T, PL, DATA, KEYS, rank, $, h, esc, emit, renderLaws};
 })();
