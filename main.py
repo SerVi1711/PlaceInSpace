@@ -416,54 +416,6 @@ def step_planetary_configuration(
     planet_angle_deg: float,
     direction: str = "forward"
 ):
-    @app.get("/api/planets/configurations/synodic")
-def synodic_period(planet: str):
-    """Синодичний період планети відносно Землі + формули, кроки, пояснення."""
-    planet_key = planet.lower()
-    if planet_key == "earth" or planet_key not in PLANETS_DATA:
-        raise HTTPException(
-            status_code=400,
-            detail="Вкажіть іншу планету: mercury, venus, mars, jupiter, saturn, uranus або neptune."
-        )
-    t1 = PLANETS_DATA["earth"]["orbital_period_days"]
-    t2 = PLANETS_DATA[planet_key]["orbital_period_days"]
-    name = PLANETS_DATA[planet_key]["name"]
-    s_days = round(1.0 / abs(1.0 / t1 - 1.0 / t2), 1)
-    result = {
-        "planet": name,
-        "sidereal_period_earth_days": t1,
-        "sidereal_period_planet_days": t2,
-        "synodic_period_days": s_days,
-        "synodic_period_years": round(s_days / 365.25, 2),
-        "formula": "1/S = |1/T₁ − 1/T₂|",
-        "formulas": [{"expr": "1/S = |1/T₁ − 1/T₂|", "desc": "синодичний період"}],
-        "steps": [
-            f"Крок 1: Сидеричний період Землі: T₁ = {t1} діб",
-            f"Крок 2: Сидеричний період ({name}): T₂ = {t2} діб",
-            f"Крок 3: 1/S = |1/{t1} − 1/{t2}|, звідси S = {s_days} діб",
-        ],
-        "glossary": [
-            {"term": "T₁", "text": "сидеричний період Землі (повний оберт навколо Сонця, у добах)"},
-            {"term": "T₂", "text": f"сидеричний період планети {name}"},
-            {"term": "S", "text": "синодичний період: час між однаковими конфігураціями"},
-        ],
-        "explanation": f"{name} повертається до такого самого розташування відносно Землі й Сонця через {s_days} діб.",
-    }
-    if planet_key in INNER_PLANETS:
-        r = PLANETS_DATA[planet_key]["semi_major_axis_au"] / PLANETS_DATA["earth"]["semi_major_axis_au"]
-        result["greatest_elongation_deg"] = round(math.degrees(math.acos(r)), 1)
-    return result
-
-
-@app.get("/api/kepler/limits")
-def kepler_limits():
-    """Межі параметрів для повзунків."""
-    return {
-        "eccentricity": {"min": 0, "max": 0.9},
-        "semi_major_axis_au": {"min": 0.3, "max": 32},
-        "mu_sun": MU_SUN,
-        "days_per_year": 365.25,
-    }
     """
     Для кнопок біля повзунка часу:
     - direction='forward': наступна конфігурація (рух уперед у часі — ПРОТИ годинникової стрілки, кути зростають).
@@ -541,4 +493,54 @@ def kepler_limits():
             f"S — синодичний період (час між однаковими конфігураціями, у добах). "
             f"Період можна рахувати і в роках чи секундах, головне — не змішувати одиниці в одній формулі."
         )
+    }
+
+
+@app.get("/api/planets/configurations/synodic")
+def synodic_period(planet: str):
+    """Синодичний період планети відносно Землі + формули, кроки, пояснення."""
+    planet_key = planet.lower()
+    if planet_key == "earth" or planet_key not in PLANETS_DATA:
+        raise HTTPException(
+            status_code=400,
+            detail="Вкажіть іншу планету: mercury, venus, mars, jupiter, saturn, uranus або neptune."
+        )
+    t1 = PLANETS_DATA["earth"]["orbital_period_days"]
+    t2 = PLANETS_DATA[planet_key]["orbital_period_days"]
+    name = PLANETS_DATA[planet_key]["name"]
+    s_days = round(1.0 / abs(1.0 / t1 - 1.0 / t2), 1)
+    result = {
+        "planet": name,
+        "sidereal_period_earth_days": t1,
+        "sidereal_period_planet_days": t2,
+        "synodic_period_days": s_days,
+        "synodic_period_years": round(s_days / 365.25, 2),
+        "formula": "1/S = |1/T₁ − 1/T₂|",
+        "formulas": [{"expr": "1/S = |1/T₁ − 1/T₂|", "desc": "синодичний період"}],
+        "steps": [
+            f"Крок 1: Сидеричний період Землі: T₁ = {t1} діб",
+            f"Крок 2: Сидеричний період ({name}): T₂ = {t2} діб",
+            f"Крок 3: 1/S = |1/{t1} − 1/{t2}|, звідси S = {s_days} діб",
+        ],
+        "glossary": [
+            {"term": "T₁", "text": "сидеричний період Землі (повний оберт навколо Сонця, у добах)"},
+            {"term": "T₂", "text": f"сидеричний період планети {name}"},
+            {"term": "S", "text": "синодичний період: час між однаковими конфігураціями"},
+        ],
+        "explanation": f"{name} повертається до такого самого розташування відносно Землі й Сонця через {s_days} діб.",
+    }
+    if planet_key in INNER_PLANETS:
+        r = PLANETS_DATA[planet_key]["semi_major_axis_au"] / PLANETS_DATA["earth"]["semi_major_axis_au"]
+        result["greatest_elongation_deg"] = round(math.degrees(math.acos(r)), 1)
+    return result
+
+
+@app.get("/api/kepler/limits")
+def kepler_limits():
+    """Межі параметрів для повзунків."""
+    return {
+        "eccentricity": {"min": 0, "max": 0.9},
+        "semi_major_axis_au": {"min": 0.3, "max": 32},
+        "mu_sun": MU_SUN,
+        "days_per_year": 365.25,
     }
