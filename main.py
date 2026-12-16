@@ -416,7 +416,7 @@ def step_planetary_configuration(
     planet_angle_deg: float,
     direction: str = "forward"
 ):
-    @app.get("/api/planets/configurations/synodic")
+@app.get("/api/planets/configurations/synodic")
 def synodic_period(planet: str):
     """Синодичний період планети відносно Землі + формули, кроки, пояснення."""
     planet_key = planet.lower()
