@@ -29,8 +29,6 @@
       "mean_velocity_kms": 24.1,
       "diameter_km": 6792,
       "mass_10_24_kg": 0.642,
-      "density_kg_m3": 3933,
-      "moons_count": 2,
       "mean_temp_c": -65
     }
     ```
@@ -52,12 +50,11 @@
     "aphelion_au": 2.175,
     "orbit_points": [{"x": 0.825, "y": 0.0}],
     "formula": "b = a · √(1 − e²)",
-    "formulas": [{"expr": "b = a · √(1 − e²)", "desc": "мала піввісь еліпса"}],
     "steps": ["Крок 1: Обчислюємо малу піввісь еліпса: b = 1.5 · √(1 − 0.45²) = 1.3395 а.о."],
     "explanation": "За 1-м законом Кеплера орбіта планети є еліпсом..."
   }
   ```
-  *(Примітка: `orbit_points` містить 100 точок, `formulas` — 4 об'єкти, `steps` — 4 кроки).*
+  *(Примітка: `orbit_points` містить 100 точок, `steps` — 5 рядків).*
 
 ### 2-й закон Кеплера (площа секторів та швидкості)
 * **Запит:** `GET /api/kepler/second-law?angle_deg=120&e=0.45&sectors=4&days=30&a=1.5`
@@ -68,27 +65,24 @@
     "distance_r_au": 1.5435,
     "sectors_count": 4,
     "formula_text": "A₁ = A₂ = ... = A4 = 0.282 а.о.²",
-    "formulas": [{"expr": "A = ½ · r² · Δθ", "desc": "площа сектора, який замітає радіус-вектор"}],
     "perihelion_au": 0.825,
     "aphelion_au": 2.175,
-    "velocity_perihelion_kms": 39.48,
-    "velocity_aphelion_kms": 14.98,
+    "perihelion_velocity_kms": 39.48,
+    "aphelion_velocity_kms": 14.98,
+    "formula": "v₁ · r₁ = v₂ · r₂",
     "steps": ["Крок 1: Знаходимо повну площу еліпса: S = π · 1.5 · 1.3395 = 6.3122 а.о.²"],
-    "explanation": "За кожні 30 діб радіус-вектор планети замітає однакову площу...",
-    "velocity_note": "У перигелії відстань менша (r_p = 0.825 а.о.)..."
+    "explanation": "За кожні 30 діб радіус-вектор планети замітає однакову площу..."
   }
   ```
-  *(Примітка: `formulas` містить 8 об'єктів, `steps` — 10 кроків).*
+  *(Примітка: `steps` містить 6 рядків).*
 
 ### 3-й закон Кеплера (періоди двох планет)
 * **Запит:** `GET /api/kepler/periods?a1=1.0&a2=1.52` (`a1 > 0`, `a2 > 0`)
 * **Формат відповіді:**
   ```json
   {
-    "formula": "T = √(a³)  (лише для тіл навколо Сонця: T — у земних роках, a — в а.о.)",
-    "formula_simplified": "T² = a³",
-    "formula_general": "T² / a³ = 4π² / (G · (M + m))",
-    "formulas": [{"expr": "T² = a³", "desc": "спрощений запис..."}],
+    "formula": "T² = a³",
+    "general_formula": "T² / a³ = 4π² / (G · (M + m))",
     "planet1": {"radius_au": 1.0, "period_years": 1.0, "steps": ["Крок 1: ..."]},
     "planet2": {"radius_au": 1.52, "period_years": 1.874, "steps": ["Крок 1: ..."]},
     "comparison": "Період другої планети у 1.874 разів більший за період першої..."
@@ -105,7 +99,6 @@
     "distance_r_au": 0.983,
     "velocity_kms": 30.29,
     "formula": "v = √(μ · (2/r − 1/a))",
-    "formulas": [{"expr": "v = √(μ · (2/r − 1/a))", "desc": "рівняння vis-viva..."}],
     "steps": ["Крок 1: ...", "Крок 2: ..."],
     "explanation": "(Земля) На куті 0.0° планета знаходиться на відстані 0.983 а.о...."
   }
@@ -140,6 +133,9 @@
     "planet_angle_deg": 96.26,
     "configuration": "Протистояння",
     "should_pause": true,
+    "synodic_period_days": 779.89,
+    "formula": "1 / S = |1 / T₁ − 1 / T₂|",
+    "steps": ["Формула: ...", "Крок 1: ..."],
     "explanation": "Перехід до конфігурації «Протистояння» (Марс) зайняв 97.7 діб."
   }
   ```
